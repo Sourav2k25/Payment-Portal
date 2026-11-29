@@ -1,0 +1,329 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'souravbarua374@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isActiveUser() {
+      return isVerified()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function isValidDateStr(s) {
+      return s is string && s.size() == 10 && s.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    // --- Entity Validation Blueprints (Create + Update safe: no existing()/diff() inside) ---
+    function isValidAdminMarker(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserAccount(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'role', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'email', 'role', 'status', 'phone', 'notes', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.role in ['admin', 'editor']
+        && data.status in ['active', 'inactive']
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 40))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGlobalSettings(data) {
+      return data.keys().hasAll(['tglRate', 'longFormRate', 'defaultPeriodMode', 'currency', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['tglRate', 'longFormRate', 'defaultPeriodMode', 'currency', 'updatedAt', 'updatedBy'])
+        && data.tglRate is number && data.tglRate >= 0 && data.tglRate <= 10000000
+        && data.longFormRate is number && data.longFormRate >= 0 && data.longFormRate <= 10000000
+        && data.defaultPeriodMode in ['bi-monthly', 'custom']
+        && data.currency == 'BDT'
+        && data.updatedAt is timestamp
+        && isValidId(data.updatedBy);
+    }
+
+    function isValidPaymentPeriod(data) {
+      return data.keys().hasAll(['periodId', 'label', 'startDate', 'endDate', 'status', 'createdAt', 'createdBy'])
+        && data.keys().hasOnly(['periodId', 'label', 'startDate', 'endDate', 'status', 'createdAt', 'createdBy'])
+        && isValidId(data.periodId)
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 120
+        && isValidDateStr(data.startDate)
+        && isValidDateStr(data.endDate)
+        && data.startDate <= data.endDate
+        && data.status in ['active', 'closed', 'upcoming']
+        && data.createdAt is timestamp
+        && isValidId(data.createdBy);
+    }
+
+    function isValidSubmission(data) {
+      return data.keys().hasAll([
+          'submissionId', 'editorId', 'editorName', 'title', 'videoUrl', 'normalizedUrl',
+          'workType', 'workDate', 'submittedDateStr', 'submittedAt', 'paymentPeriodId',
+          'payableAmount', 'paymentEligible', 'qualityStatus', 'correctionRequested',
+          'revisionCount', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'submissionId', 'editorId', 'editorName', 'title', 'videoUrl', 'normalizedUrl',
+          'workType', 'workDate', 'submittedDateStr', 'submittedAt', 'paymentPeriodId',
+          'payableAmount', 'paymentEligible', 'exclusionReason', 'qualityStatus',
+          'adminNote', 'correctionRequested', 'correctionNote', 'revisionCount', 'updatedAt'
+        ])
+        && isValidId(data.submissionId)
+        && isValidId(data.editorId)
+        && data.editorName is string && data.editorName.size() >= 1 && data.editorName.size() <= 120
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 200
+        && data.videoUrl is string && data.videoUrl.size() >= 8 && data.videoUrl.size() <= 500
+        && data.videoUrl.matches('^https?://.+')
+        && data.normalizedUrl is string && data.normalizedUrl.size() >= 8 && data.normalizedUrl.size() <= 500
+        && data.workType in ['TGL', 'LongForm', 'Ads']
+        && isValidDateStr(data.workDate)
+        && isValidDateStr(data.submittedDateStr)
+        && data.submittedAt is timestamp
+        && isValidId(data.paymentPeriodId)
+        && (data.payableAmount == null || (data.payableAmount is number && data.payableAmount >= 0 && data.payableAmount <= 10000000))
+        && data.paymentEligible is bool
+        && (!('exclusionReason' in data) || data.exclusionReason == null || (data.exclusionReason is string && data.exclusionReason.size() <= 300))
+        && data.qualityStatus in [
+          'Submitted', 'In Review', 'Revision Required', 'Approved', 'Rejected',
+          'জমা হয়েছে', 'পর্যালোচনায়', 'রিভিশন প্রয়োজন', 'অনুমোদিত', 'বাতিল'
+        ]
+        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 500))
+        && data.correctionRequested is bool
+        && (!('correctionNote' in data) || (data.correctionNote is string && data.correctionNote.size() <= 500))
+        && data.revisionCount is number && data.revisionCount >= 0 && data.revisionCount <= 100
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentRecord(data) {
+      return data.keys().hasAll([
+          'paymentId', 'editorId', 'editorName', 'periodId', 'amountPaid',
+          'paymentMethod', 'transactionId', 'paymentDate', 'recordedBy', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'paymentId', 'editorId', 'editorName', 'periodId', 'amountPaid',
+          'paymentMethod', 'transactionId', 'paymentDate', 'adminNote', 'recordedBy', 'createdAt'
+        ])
+        && isValidId(data.paymentId)
+        && isValidId(data.editorId)
+        && data.editorName is string && data.editorName.size() >= 1 && data.editorName.size() <= 120
+        && isValidId(data.periodId)
+        && data.amountPaid is number && data.amountPaid > 0 && data.amountPaid <= 100000000
+        && data.paymentMethod in [
+          'bKash', 'Nagad', 'Rocket', 'Bank Transfer', 'Cash', 'Other',
+          'বিকাশ', 'নগদ', 'রকেট', 'ব্যাংক ট্রান্সফার', 'ক্যাশ', 'অন্যান্য'
+        ]
+        && data.transactionId is string && data.transactionId.size() >= 1 && data.transactionId.size() <= 120
+        && isValidDateStr(data.paymentDate)
+        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 500))
+        && isValidId(data.recordedBy)
+        && data.createdAt is timestamp;
+    }
+
+    function matchesConfiguredRate(data) {
+      let settings = get(/databases/$(database)/documents/settings/global).data;
+      return (data.workType == 'TGL' && data.payableAmount == settings.tglRate)
+        || (data.workType == 'LongForm' && data.payableAmount == settings.longFormRate)
+        || (data.workType == 'Ads' && data.payableAmount == null);
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Admins marker collection
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidId(adminId)
+        && isValidAdminMarker(incoming())
+        && incoming().uid == adminId
+        && incoming().createdAt == request.time
+        && ((isBootstrappedAdmin() && adminId == request.auth.uid && incoming().email == request.auth.token.email)
+            || isAdmin());
+      allow update: if false;
+      allow delete: if isValidId(adminId) && isAdmin() && adminId != request.auth.uid;
+    }
+
+    // 2. Users collection (PII isolated to owner or admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if (isSignedIn() && resource.data.uid == request.auth.uid) || isBootstrappedAdmin();
+      allow create: if isValidId(userId)
+        && isValidUserAccount(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (isBootstrappedAdmin() && userId == request.auth.uid && incoming().role == 'admin' && incoming().status == 'active')
+        );
+      allow update: if isValidId(userId)
+        && isSignedIn()
+        && isValidUserAccount(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (isOwner(userId) && isVerified()
+              && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'updatedAt'])
+              && incoming().role == existing().role
+              && incoming().status == existing().status
+              && incoming().email == existing().email)
+        );
+      allow delete: if false;
+    }
+
+    // 3. Global Settings
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && isSignedIn();
+      allow list: if false;
+      allow create: if isValidId(settingId)
+        && settingId == 'global'
+        && isAdmin()
+        && isValidGlobalSettings(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid;
+      allow update: if isValidId(settingId)
+        && settingId == 'global'
+        && isAdmin()
+        && isValidGlobalSettings(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().updatedBy == request.auth.uid;
+      allow delete: if false;
+    }
+
+    // 4. Payment Periods
+    match /paymentPeriods/{periodId} {
+      allow get: if isValidId(periodId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(periodId)
+        && isAdmin()
+        && isValidPaymentPeriod(incoming())
+        && incoming().periodId == periodId
+        && incoming().createdAt == request.time
+        && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(periodId)
+        && isAdmin()
+        && isValidPaymentPeriod(incoming())
+        && incoming().periodId == existing().periodId
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'startDate', 'endDate', 'status']);
+      allow delete: if false;
+    }
+
+    // 5. Video Submissions
+    match /submissions/{submissionId} {
+      allow get: if isValidId(submissionId) && (isAdmin() || (isSignedIn() && existing().editorId == request.auth.uid));
+      allow list: if (isSignedIn() && resource.data.editorId == request.auth.uid) || isBootstrappedAdmin();
+      allow create: if isValidId(submissionId)
+        && isSignedIn()
+        && isValidSubmission(incoming())
+        && incoming().submissionId == submissionId
+        && incoming().submittedAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().qualityStatus in ['Submitted', 'জমা হয়েছে']
+        && incoming().paymentEligible == true
+        && incoming().correctionRequested == false
+        && incoming().revisionCount == 0
+        && exists(/databases/$(database)/documents/paymentPeriods/$(incoming().paymentPeriodId))
+        && exists(/databases/$(database)/documents/settings/global)
+        && matchesConfiguredRate(incoming())
+        && (
+          (isActiveUser() && incoming().editorId == request.auth.uid)
+          || isAdmin()
+        );
+      allow update: if isValidId(submissionId)
+        && isSignedIn()
+        && isValidSubmission(incoming())
+        && incoming().submissionId == existing().submissionId
+        && incoming().editorId == existing().editorId
+        && incoming().workType == existing().workType
+        && incoming().submittedAt == existing().submittedAt
+        && incoming().submittedDateStr == existing().submittedDateStr
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1: Admin can update QC status, custom Ads payableAmount, eligibility, notes, or period assignment
+          (isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'payableAmount', 'paymentEligible', 'exclusionReason',
+              'qualityStatus', 'adminNote', 'correctionRequested',
+              'paymentPeriodId', 'title', 'videoUrl', 'normalizedUrl', 'revisionCount', 'updatedAt'
+            ])
+            && (incoming().workType != 'Ads' || incoming().payableAmount == null || incoming().payableAmount >= 0)
+            && (incoming().paymentEligible == true || ('exclusionReason' in incoming() && incoming().exclusionReason is string && incoming().exclusionReason.size() >= 3))
+          )
+          ||
+          // Tier 2: Active owner editor can ONLY request correction or update video link/title without changing financial fields
+          (isActiveUser()
+            && existing().editorId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'videoUrl', 'normalizedUrl', 'correctionRequested', 'correctionNote', 'revisionCount', 'updatedAt'
+            ])
+            && incoming().payableAmount == existing().payableAmount
+            && incoming().paymentEligible == existing().paymentEligible
+            && incoming().qualityStatus == existing().qualityStatus
+            && incoming().paymentPeriodId == existing().paymentPeriodId
+            && incoming().revisionCount >= existing().revisionCount
+          )
+        );
+      allow delete: if false;
+    }
+
+    // 6. Payments Ledger (Append-only)
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && (isAdmin() || (isSignedIn() && existing().editorId == request.auth.uid));
+      allow list: if (isSignedIn() && resource.data.editorId == request.auth.uid) || isBootstrappedAdmin();
+      allow create: if isValidId(paymentId)
+        && isAdmin()
+        && isValidPaymentRecord(incoming())
+        && incoming().paymentId == paymentId
+        && incoming().recordedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/users/$(incoming().editorId))
+        && exists(/databases/$(database)/documents/paymentPeriods/$(incoming().periodId));
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

@@ -1,0 +1,353 @@
+{
+  "entities": {
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Trusted marker document granting admin privileges to a specific UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Application user profile for Admin or Editor.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "editor"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "inactive"]
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "name", "email", "role", "status", "createdAt", "updatedAt"]
+    },
+    "GlobalSettings": {
+      "title": "GlobalSettings",
+      "description": "Global payment rates in BDT (TK) and period configuration.",
+      "type": "object",
+      "properties": {
+        "tglRate": {
+          "type": "number"
+        },
+        "longFormRate": {
+          "type": "number"
+        },
+        "defaultPeriodMode": {
+          "type": "string",
+          "enum": ["bi-monthly", "custom"]
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["BDT"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "required": ["tglRate", "longFormRate", "defaultPeriodMode", "currency", "updatedAt", "updatedBy"]
+    },
+    "PaymentPeriod": {
+      "title": "PaymentPeriod",
+      "description": "A payment period date range for grouping video submissions.",
+      "type": "object",
+      "properties": {
+        "periodId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "startDate": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "endDate": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "closed", "upcoming"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "required": ["periodId", "label", "startDate", "endDate", "status", "createdAt", "createdBy"]
+    },
+    "VideoSubmission": {
+      "title": "VideoSubmission",
+      "description": "Individual video editing submission with snapshotted payable amount in TK and QC status.",
+      "type": "object",
+      "properties": {
+        "submissionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "editorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "editorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200
+        },
+        "videoUrl": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500,
+          "pattern": "^https?://.+"
+        },
+        "normalizedUrl": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 500
+        },
+        "workType": {
+          "type": "string",
+          "enum": ["TGL", "LongForm", "Ads"]
+        },
+        "workDate": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "submittedDateStr": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "paymentPeriodId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "payableAmount": {
+          "type": "number"
+        },
+        "paymentEligible": {
+          "type": "boolean"
+        },
+        "exclusionReason": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "qualityStatus": {
+          "type": "string",
+          "enum": ["Submitted", "In Review", "Revision Required", "Approved", "Rejected"]
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "correctionRequested": {
+          "type": "boolean"
+        },
+        "correctionNote": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "revisionCount": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "submissionId",
+        "editorId",
+        "editorName",
+        "title",
+        "videoUrl",
+        "normalizedUrl",
+        "workType",
+        "workDate",
+        "submittedDateStr",
+        "submittedAt",
+        "paymentPeriodId",
+        "paymentEligible",
+        "qualityStatus",
+        "correctionRequested",
+        "revisionCount",
+        "updatedAt"
+      ]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Immutable financial ledger record of an Admin payment in TK made to an Editor for a period.",
+      "type": "object",
+      "properties": {
+        "paymentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "editorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "editorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "periodId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "amountPaid": {
+          "type": "number"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["bKash", "Nagad", "Rocket", "Bank Transfer", "Cash", "Other"]
+        },
+        "transactionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "paymentDate": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "recordedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "paymentId",
+        "editorId",
+        "editorName",
+        "periodId",
+        "amountPaid",
+        "paymentMethod",
+        "transactionId",
+        "paymentDate",
+        "recordedBy",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Marker documents identifying trusted Admin UIDs."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "User profiles containing role, status, and PII isolated per owner/admin."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/GlobalSettings" },
+      "description": "Global payment rates and period configuration (document ID: global)."
+    },
+    "/paymentPeriods/{periodId}": {
+      "schema": { "$ref": "#/entities/PaymentPeriod" },
+      "description": "Payment period schedules managed by admins."
+    },
+    "/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/VideoSubmission" },
+      "description": "Video submissions created by active verified editors and managed by admins."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Append-only payment transaction records created exclusively by admins."
+    }
+  }
+}

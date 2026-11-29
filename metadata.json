@@ -1,0 +1,8 @@
+{
+  "name": "Editor Payment Center",
+  "description": "Video editing team submission tracking, automated earnings calculation in TK, and payment management platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
